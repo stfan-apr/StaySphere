@@ -116,3 +116,6 @@ export function createApp() {
   app.use(errorHandler);
   return app;
 }
+
+const defaultApp = createApp();
+export default defaultApp;

@@ -12,7 +12,7 @@
     },
     "backend": {
       "root": "server",
-      "entrypoint": "src/index.ts",
+      "entrypoint": "src/app.ts",
       "buildCommand": "npx prisma generate --schema=prisma/postgresql/schema.prisma && npx prisma db push --schema=prisma/postgresql/schema.prisma && npx tsx prisma/seed-if-empty.ts"
     }
   },
