@@ -1,10 +1,15 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+export const UPLOADS_DIR = process.env.VERCEL
+  ? '/tmp/staysphere-uploads'
+  : path.resolve(__dirname, '../../uploads');
+
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const ALLOWED_MIME_EXT: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -14,6 +19,7 @@ const ALLOWED_MIME_EXT: Record<string, string> = {
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
     cb(null, UPLOADS_DIR);
   },
   filename: (_req, file, cb) => {

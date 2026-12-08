@@ -37,7 +37,15 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const configured = process.env.CLIENT_ORIGIN;
+        if (configured && origin === configured) return callback(null, true);
+        if (origin.endsWith('.vercel.app') || origin.startsWith('http://localhost:')) {
+          return callback(null, true);
+        }
+        return callback(null, !configured);
+      },
       credentials: true,
     }),
   );
