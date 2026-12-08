@@ -1,0 +1,277 @@
+// Production PostgreSQL Schema (Neon / RDS / Docker PostgreSQL)
+// To deploy against PostgreSQL:
+// 1. Set DATABASE_URL="postgresql://..." in .env
+// 2. Run: npx prisma generate --schema=prisma/postgresql/schema.prisma
+// 3. Run: npx prisma migrate deploy --schema=prisma/postgresql/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+  STAFF
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum MachineStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  OUT_OF_ORDER
+}
+
+enum QueueStatus {
+  WAITING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ComplaintStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+}
+
+enum ParcelStatus {
+  ARRIVED
+  NOTIFIED
+  READY_FOR_PICKUP
+  COLLECTED
+}
+
+enum ReadingSource {
+  VERIFIED_MANUAL
+  DEMO_BASELINE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         UserRole @default(STUDENT)
+  avatarColor  String   @default("#FF7138")
+  isActive     Boolean  @default(true)
+  profileReady Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile StudentProfile?
+  adminProfile   AdminProfile?
+  staffProfile   StaffProfile?
+  bookings       Booking[]       @relation("UserBookings")
+  queueEntries   QueueEntry[]
+  complaints     Complaint[]     @relation("StudentComplaints")
+  parcels        Parcel[]        @relation("StudentParcels")
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+
+  @@index([role])
+}
+
+model HostelBlock {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  code        String           @unique
+  wing        String
+  totalFloors Int
+  wardenName  String
+  floors      HostelFloor[]
+  machines    WashingMachine[]
+  utilities   UtilityReading[]
+}
+
+model HostelFloor {
+  id          String      @id @default(cuid())
+  blockId     String
+  floorNumber Int
+  label       String
+  block       HostelBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  rooms       Room[]
+
+  @@unique([blockId, floorNumber])
+}
+
+model Room {
+  id         String           @id @default(cuid())
+  floorId    String
+  roomNumber String
+  capacity   Int              @default(2)
+  floor      HostelFloor      @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  residents  StudentProfile[]
+
+  @@unique([floorId, roomNumber])
+}
+
+model StudentProfile {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  studentCode       String  @unique
+  department        String
+  yearOfStudy       Int
+  roomId            String?
+  dietaryPreference String  @default("VEG")
+  bio               String  @default("")
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room              Room?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
+}
+
+model AdminProfile {
+  id         String @id @default(cuid())
+  userId     String @unique
+  title      String
+  department String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StaffProfile {
+  id             String @id @default(cuid())
+  userId         String @unique
+  staffCode      String @unique
+  specialty      String
+  shift          String
+  contactChannel String
+  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Facility {
+  id               String    @id @default(cuid())
+  name             String    @unique
+  category         String
+  location         String
+  description      String
+  capacity         Int
+  openHour         Int       @default(6)
+  closeHour        Int       @default(22)
+  requiresApproval Boolean   @default(false)
+  status           String    @default("AVAILABLE")
+  bookings         Booking[]
+}
+
+model Booking {
+  id         String        @id @default(cuid())
+  facilityId String
+  userId     String
+  date       String
+  startHour  Int
+  endHour    Int
+  purpose    String
+  status     BookingStatus @default(CONFIRMED)
+  createdAt  DateTime      @default(now())
+  facility   Facility      @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  user       User          @relation("UserBookings", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([facilityId, date, status])
+}
+
+model WashingMachine {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  blockId      String
+  location     String
+  status       MachineStatus @default(AVAILABLE)
+  cycleMinutes Int           @default(45)
+  graceMinutes Int           @default(10)
+  block        HostelBlock   @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  queueEntries QueueEntry[]
+}
+
+model QueueEntry {
+  id        String         @id @default(cuid())
+  machineId String
+  userId    String
+  status    QueueStatus    @default(WAITING)
+  position  Int
+  joinedAt  DateTime       @default(now())
+  machine   WashingMachine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([machineId, status, position])
+}
+
+model Complaint {
+  id           String            @id @default(cuid())
+  ticketNumber String            @unique
+  userId       String
+  category     String
+  title        String
+  description  String
+  location     String
+  priority     ComplaintPriority @default(MEDIUM)
+  status       ComplaintStatus   @default(OPEN)
+  slaDueAt     DateTime
+  escalated    Boolean           @default(false)
+  createdAt    DateTime          @default(now())
+  user         User              @relation("StudentComplaints", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Parcel {
+  id            String       @id @default(cuid())
+  trackingCode  String       @unique
+  userId        String
+  courier       String
+  description   String
+  shelfLocation String
+  status        ParcelStatus @default(ARRIVED)
+  createdAt     DateTime     @default(now())
+  user          User         @relation("StudentParcels", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UtilityReading {
+  id           String        @id @default(cuid())
+  blockId      String
+  utilityType  String
+  readingValue Float
+  unit         String
+  periodLabel  String
+  readingDate  String
+  sourceType   ReadingSource @default(VERIFIED_MANUAL)
+  block        HostelBlock   @relation(fields: [blockId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  category  String
+  link      String   @default("/student/dashboard")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String   @default("{}")
+  createdAt   DateTime @default(now())
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+}

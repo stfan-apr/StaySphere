@@ -1,0 +1,650 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         String   @default("STUDENT") // STUDENT | ADMIN | STAFF
+  avatarColor  String   @default("#FF7138")
+  isActive     Boolean  @default(true)
+  profileReady Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile      StudentProfile?
+  adminProfile        AdminProfile?
+  staffProfile        StaffProfile?
+  bookings            Booking[]               @relation("UserBookings")
+  approvedBookings    Booking[]               @relation("ApprovedBookings")
+  queueEntries        QueueEntry[]
+  queueHistory        QueueHistory[]
+  complaints          Complaint[]             @relation("StudentComplaints")
+  assignedComplaints  Complaint[]             @relation("StaffComplaints")
+  complaintChanges    ComplaintStatusHistory[]
+  parcels             Parcel[]                @relation("StudentParcels")
+  receivedParcels     Parcel[]                @relation("ReceivedParcels")
+  parcelHistory       ParcelHistory[]
+  mealAttendances     MealAttendance[]
+  foodFeedbacks       FoodFeedback[]
+  lostFoundItems      LostFoundItem[]
+  lostFoundClaims     LostFoundClaim[]        @relation("ClaimantClaims")
+  reviewedClaims      LostFoundClaim[]        @relation("ReviewedClaims")
+  marketplaceListings MarketplaceListing[]
+  notices             Notice[]
+  noticeAcks          NoticeAcknowledgement[]
+  utilityReadings     UtilityReading[]
+  challengeJoins      ChallengeParticipation[]
+  ecoReports          EcoReport[]
+  safetyConcerns      SafetyConcern[]
+  organizedEvents     Event[]
+  eventRegistrations  EventRegistration[]
+  suggestions         Suggestion[]
+  suggestionVotes     SuggestionVote[]
+  polls               Poll[]
+  pollVotes           PollVote[]
+  studyPartnerProfile StudyPartnerProfile?
+  notifications       Notification[]
+  reminders           Reminder[]
+  auditLogs           AuditLog[]
+
+  @@index([role])
+}
+
+model HostelBlock {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  code        String        @unique
+  wing        String
+  totalFloors Int
+  wardenName  String
+  createdAt   DateTime      @default(now())
+  floors      HostelFloor[]
+  machines    WashingMachine[]
+  resources   SharedResource[]
+  notices     Notice[]
+  utilities   UtilityReading[]
+}
+
+model HostelFloor {
+  id          String      @id @default(cuid())
+  blockId     String
+  floorNumber Int
+  label       String
+  block       HostelBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  rooms       Room[]
+
+  @@unique([blockId, floorNumber])
+}
+
+model Room {
+  id         String           @id @default(cuid())
+  floorId    String
+  roomNumber String
+  capacity   Int              @default(2)
+  floor      HostelFloor      @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  residents  StudentProfile[]
+
+  @@unique([floorId, roomNumber])
+}
+
+model StudentProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  studentCode       String   @unique
+  department        String
+  yearOfStudy       Int
+  roomId            String?
+  dietaryPreference String   @default("VEG") // VEG | NON_VEG | VEGAN | JAIN
+  bio               String   @default("")
+  notifyEmail       Boolean  @default(true)
+  notifyInApp       Boolean  @default(true)
+  reducedMotion     Boolean  @default(false)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room              Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([roomId])
+}
+
+model AdminProfile {
+  id         String @id @default(cuid())
+  userId     String @unique
+  title      String
+  department String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StaffProfile {
+  id             String @id @default(cuid())
+  userId         String @unique
+  staffCode      String @unique
+  specialty      String // PLUMBING | ELECTRICAL | WIFI | CLEANING | GENERAL | MESS | SECURITY
+  shift          String
+  contactChannel String
+  user           User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Facility {
+  id               String    @id @default(cuid())
+  name             String    @unique
+  category         String    // STUDY_ROOM | GYM | SPORTS | COMMON_ROOM | INDOOR_GAMES | OTHER
+  location         String
+  description      String
+  capacity         Int
+  openHour         Int       @default(6)
+  closeHour        Int       @default(22)
+  requiresApproval Boolean   @default(false)
+  status           String    @default("AVAILABLE") // AVAILABLE | MAINTENANCE | CLOSED
+  createdAt        DateTime  @default(now())
+  bookings         Booking[]
+
+  @@index([category, status])
+}
+
+model Booking {
+  id           String   @id @default(cuid())
+  facilityId   String
+  userId       String
+  date         String   // YYYY-MM-DD
+  startHour    Int
+  endHour      Int
+  purpose      String
+  status       String   @default("CONFIRMED") // PENDING | CONFIRMED | CANCELLED | COMPLETED
+  approvedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  user       User     @relation("UserBookings", fields: [userId], references: [id], onDelete: Cascade)
+  approvedBy User?    @relation("ApprovedBookings", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([facilityId, date, status])
+  @@index([userId, status])
+}
+
+model WashingMachine {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  blockId      String
+  location     String
+  status       String         @default("AVAILABLE") // AVAILABLE | IN_USE | MAINTENANCE | OUT_OF_ORDER
+  cycleMinutes Int            @default(45)
+  graceMinutes Int            @default(10)
+  createdAt    DateTime       @default(now())
+  block        HostelBlock    @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  queueEntries QueueEntry[]
+  queueHistory QueueHistory[]
+
+  @@index([blockId, status])
+}
+
+model QueueEntry {
+  id          String         @id @default(cuid())
+  machineId   String
+  userId      String
+  status      String         @default("WAITING") // WAITING | ACTIVE | COMPLETED | CANCELLED | NO_SHOW
+  position    Int
+  joinedAt    DateTime       @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  notes       String         @default("")
+  machine     WashingMachine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([machineId, status, position])
+  @@index([userId, status])
+}
+
+model QueueHistory {
+  id          String         @id @default(cuid())
+  machineId   String
+  userId      String
+  action      String         // JOINED | STARTED | COMPLETED | CANCELLED | NO_SHOW | REMOVED_BY_ADMIN
+  waitMinutes Int            @default(0)
+  createdAt   DateTime       @default(now())
+  machine     WashingMachine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([machineId, createdAt])
+}
+
+model SharedResource {
+  id             String      @id @default(cuid())
+  name           String
+  category       String      // REFRIGERATOR | WATER_DISPENSER | IRONING_STATION | EQUIPMENT | OTHER
+  blockId        String
+  location       String
+  status         String      @default("OPERATIONAL") // OPERATIONAL | BUSY | MAINTENANCE | OUT_OF_ORDER
+  usageRules     String
+  lastServicedAt DateTime    @default(now())
+  block          HostelBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+
+  @@index([blockId, category])
+}
+
+model Complaint {
+  id                   String                   @id @default(cuid())
+  ticketNumber         String                   @unique
+  userId               String
+  category             String                   // PLUMBING | ELECTRICAL | WIFI | CLEANING | FURNITURE | WATER_SUPPLY | LAUNDRY | OTHER
+  title                String
+  description          String
+  location             String
+  imageUrl             String?
+  priority             String                   @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  status               String                   @default("OPEN") // OPEN | ASSIGNED | IN_PROGRESS | RESOLVED | ESCALATED
+  assignedStaffId      String?
+  internalNotes        String                   @default("")
+  expectedResolutionAt DateTime?
+  slaDueAt             DateTime
+  escalated            Boolean                  @default(false)
+  rating               Int?
+  ratingComment        String?
+  resolvedAt           DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  user          User                     @relation("StudentComplaints", fields: [userId], references: [id], onDelete: Cascade)
+  assignedStaff User?                    @relation("StaffComplaints", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  history       ComplaintStatusHistory[]
+
+  @@index([status, priority])
+  @@index([userId, createdAt])
+}
+
+model ComplaintStatusHistory {
+  id          String    @id @default(cuid())
+  complaintId String
+  fromStatus  String?
+  toStatus    String
+  changedById String
+  note        String    @default("")
+  createdAt   DateTime  @default(now())
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  changedBy   User      @relation(fields: [changedById], references: [id], onDelete: Cascade)
+
+  @@index([complaintId, createdAt])
+}
+
+model Parcel {
+  id            String          @id @default(cuid())
+  trackingCode  String          @unique
+  userId        String
+  courier       String
+  description   String
+  shelfLocation String
+  status        String          @default("ARRIVED") // ARRIVED | NOTIFIED | READY_FOR_PICKUP | COLLECTED
+  receivedById  String?
+  collectedAt   DateTime?
+  notes         String          @default("")
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  user       User            @relation("StudentParcels", fields: [userId], references: [id], onDelete: Cascade)
+  receivedBy User?           @relation("ReceivedParcels", fields: [receivedById], references: [id], onDelete: SetNull)
+  history    ParcelHistory[]
+
+  @@index([userId, status])
+}
+
+model ParcelHistory {
+  id        String   @id @default(cuid())
+  parcelId  String
+  status    String
+  actorId   String
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  parcel    Parcel   @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  actor     User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([parcelId, createdAt])
+}
+
+model MessMenu {
+  id          String   @id @default(cuid())
+  dayOfWeek   String   // MONDAY .. SUNDAY
+  mealType    String   // BREAKFAST | LUNCH | SNACKS | DINNER
+  itemsJson   String   // JSON array of dish names
+  caloriesEst Int      @default(650)
+  isSpecial   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([dayOfWeek, mealType])
+}
+
+model MealAttendance {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String   // YYYY-MM-DD
+  mealType  String   // BREAKFAST | LUNCH | SNACKS | DINNER
+  attending Boolean  @default(true)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, mealType])
+  @@index([date, mealType])
+}
+
+model FoodFeedback {
+  id            String   @id @default(cuid())
+  userId        String
+  date          String
+  mealType      String
+  rating        Int
+  comment       String   @default("")
+  wasteGramsEst Int      @default(0)
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([date, mealType])
+}
+
+model LostFoundItem {
+  id               String           @id @default(cuid())
+  type             String           // LOST | FOUND
+  title            String
+  category         String
+  description      String
+  location         String
+  itemDate         String
+  imageUrl         String?
+  status           String           @default("OPEN") // OPEN | MATCHED | CLAIMED | RESOLVED
+  moderationStatus String           @default("APPROVED") // PENDING | APPROVED | ARCHIVED
+  reporterId       String
+  createdAt        DateTime         @default(now())
+  reporter         User             @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  claims           LostFoundClaim[]
+
+  @@index([type, category, status])
+}
+
+model LostFoundClaim {
+  id               String        @id @default(cuid())
+  itemId           String
+  claimantId       String
+  proofDescription String
+  status           String        @default("PENDING") // PENDING | VERIFIED | REJECTED
+  reviewedById     String?
+  reviewNote       String        @default("")
+  createdAt        DateTime      @default(now())
+  item             LostFoundItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  claimant         User          @relation("ClaimantClaims", fields: [claimantId], references: [id], onDelete: Cascade)
+  reviewedBy       User?         @relation("ReviewedClaims", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([itemId, status])
+}
+
+model MarketplaceListing {
+  id               String   @id @default(cuid())
+  sellerId         String
+  title            String
+  description      String
+  category         String   // BOOKS | CALCULATORS | STATIONERY | ELECTRONICS | SPORTS | UMBRELLAS | ESSENTIALS | OTHER
+  listingType      String   // SELL | EXCHANGE | BORROW | DONATE | REQUEST
+  priceInr         Int      @default(0)
+  condition        String   @default("GOOD")
+  status           String   @default("ACTIVE") // ACTIVE | RESERVED | COMPLETED | REMOVED
+  moderationStatus String   @default("APPROVED") // APPROVED | FLAGGED | REMOVED
+  handoverSpot     String   @default("Main Reception Desk")
+  createdAt        DateTime @default(now())
+  seller           User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([category, listingType, status])
+}
+
+model Notice {
+  id            String                  @id @default(cuid())
+  title         String
+  body          String
+  category      String                  // IMPORTANT | GENERAL | ACADEMIC | HOSTEL | MAINTENANCE | EVENT | EMERGENCY
+  priority      String                  @default("NORMAL") // LOW | NORMAL | HIGH | CRITICAL
+  targetScope   String                  @default("ALL") // ALL | BLOCK | FLOOR | ROOM
+  targetBlockId String?
+  targetFloor   Int?
+  targetRoom    String?
+  requiresAck   Boolean                 @default(false)
+  isEmergency   Boolean                 @default(false)
+  publishAt     DateTime                @default(now())
+  expiresAt     DateTime?
+  authorId      String
+  createdAt     DateTime                @default(now())
+  author        User                    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  targetBlock   HostelBlock?            @relation(fields: [targetBlockId], references: [id], onDelete: SetNull)
+  acks          NoticeAcknowledgement[]
+
+  @@index([category, isEmergency, publishAt])
+}
+
+model NoticeAcknowledgement {
+  id             String   @id @default(cuid())
+  noticeId       String
+  userId         String
+  acknowledgedAt DateTime @default(now())
+  notice         Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([noticeId, userId])
+}
+
+model UtilityReading {
+  id           String      @id @default(cuid())
+  blockId      String
+  utilityType  String      // WATER_LITERS | ELECTRICITY_KWH
+  readingValue Float
+  unit         String
+  periodLabel  String      // e.g. "2026-11" or "2026-12"
+  readingDate  String
+  sourceType   String      @default("VERIFIED_MANUAL") // VERIFIED_MANUAL | DEMO_BASELINE
+  verifiedById String?
+  notes        String      @default("")
+  createdAt    DateTime    @default(now())
+  block        HostelBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  verifiedBy   User?       @relation(fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([blockId, utilityType, periodLabel])
+}
+
+model SustainabilityChallenge {
+  id           String                   @id @default(cuid())
+  title        String
+  description  String
+  targetMetric String
+  pointsReward Int                      @default(50)
+  startDate    String
+  endDate      String
+  status       String                   @default("ACTIVE") // ACTIVE | COMPLETED
+  participants ChallengeParticipation[]
+}
+
+model ChallengeParticipation {
+  id            String                  @id @default(cuid())
+  challengeId   String
+  userId        String
+  progressNotes String                  @default("")
+  completed     Boolean                 @default(false)
+  joinedAt      DateTime                @default(now())
+  challenge     SustainabilityChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+}
+
+model EcoReport {
+  id          String   @id @default(cuid())
+  userId      String
+  category    String   // LEAKING_TAP | OVERFLOWING_TANK | FAULTY_LIGHT_FAN | ELECTRICITY_WASTE
+  location    String
+  description String
+  status      String   @default("OPEN") // OPEN | VERIFIED | RESOLVED
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SafetyContact {
+  id               String    @id @default(cuid())
+  roleTitle        String
+  name             String
+  extensionOrLabel String    // Verified campus desk/extension label (no fabricated external phone numbers)
+  availability     String
+  location         String
+  verified         Boolean   @default(true)
+  verifiedAt       DateTime? @default(now())
+  notes            String    @default("")
+}
+
+model SafetyConcern {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  location    String
+  description String
+  severity    String   @default("MEDIUM") // LOW | MEDIUM | HIGH
+  status      String   @default("REPORTED") // REPORTED | ACKNOWLEDGED | RESOLVED
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Event {
+  id            String              @id @default(cuid())
+  title         String
+  description   String
+  category      String              // SPORTS | CULTURAL | PEER_LEARNING | COMMUNITY
+  location      String
+  startTime     DateTime
+  endTime       DateTime
+  capacity      Int                 @default(50)
+  organizerId   String
+  status        String              @default("UPCOMING") // UPCOMING | COMPLETED | CANCELLED
+  organizer     User                @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  registrations EventRegistration[]
+
+  @@index([category, startTime])
+}
+
+model EventRegistration {
+  id           String   @id @default(cuid())
+  eventId      String
+  userId       String
+  registeredAt DateTime @default(now())
+  event        Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+}
+
+model Suggestion {
+  id            String           @id @default(cuid())
+  userId        String
+  title         String
+  description   String
+  category      String
+  status        String           @default("UNDER_REVIEW") // UNDER_REVIEW | PLANNED | IMPLEMENTED | DECLINED
+  adminResponse String           @default("")
+  createdAt     DateTime         @default(now())
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes         SuggestionVote[]
+}
+
+model SuggestionVote {
+  id           String     @id @default(cuid())
+  suggestionId String
+  userId       String
+  value        Int        @default(1)
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([suggestionId, userId])
+}
+
+model Poll {
+  id          String     @id @default(cuid())
+  question    String
+  category    String     // MESS | HOSTEL | COMMUNITY
+  optionsJson String     // JSON array of strings
+  closesAt    DateTime
+  createdById String
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  createdBy   User       @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  votes       PollVote[]
+}
+
+model PollVote {
+  id          String   @id @default(cuid())
+  pollId      String
+  userId      String
+  optionIndex Int
+  createdAt   DateTime @default(now())
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+}
+
+model StudyPartnerProfile {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  subjects          String  // comma-separated
+  learningInterests String
+  studyMethod       String  // SILENT_CO_STUDY | GROUP_DISCUSSION | PROBLEM_SOLVING | PEER_TUTORING
+  helpPreferences   String
+  availability      String
+  isOptedIn         Boolean @default(false)
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  category  String   // BOOKING | LAUNDRY | COMPLAINT | PARCEL | EVENT | NOTICE | SYSTEM
+  link      String   @default("/student/dashboard")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model Reminder {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  dueAt       DateTime
+  category    String   @default("PERSONAL")
+  isCompleted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isCompleted, dueAt])
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  description String
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String   @default("{}")
+  ipAddress   String   @default("127.0.0.1")
+  createdAt   DateTime @default(now())
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, createdAt])
+  @@index([actorId, createdAt])
+}
