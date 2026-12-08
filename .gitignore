@@ -9,3 +9,7 @@ server/uploads/*
 !server/uploads/.gitkeep
 coverage
 .DS_Store
+
+.vercel
+.env*
+!.env.example

@@ -10,7 +10,7 @@ function isoDateOffset(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-async function main() {
+export async function seedDatabase() {
   console.log('Seeding StaySphere database with synthetic campus data...');
 
   // Clean existing records in dependency order for idempotent re-seeding
@@ -957,11 +957,15 @@ async function main() {
   console.log('StaySphere database seeded successfully.');
 }
 
-main()
-  .catch((err) => {
-    console.error('Seed failed:', err);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+const isDirectRun = process.argv[1]?.endsWith('seed.ts') || process.argv[1]?.endsWith('seed.js');
+
+if (isDirectRun) {
+  seedDatabase()
+    .catch((err) => {
+      console.error('Seed failed:', err);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}
